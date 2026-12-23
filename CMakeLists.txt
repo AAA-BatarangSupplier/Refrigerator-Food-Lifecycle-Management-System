@@ -51,6 +51,15 @@ add_library(storage STATIC
 target_include_directories(storage PUBLIC storage)
 target_link_libraries(storage PUBLIC inventory)
 
+add_library(food_ui STATIC
+    ui/main_window.h
+    ui/main_window.cpp
+    ui/dialogs/food_form_dialog.h
+    ui/dialogs/food_form_dialog.cpp
+)
+target_link_libraries(food_ui PUBLIC storage Qt6::Widgets)
+target_include_directories(food_ui PUBLIC ui)
+
 include(CTest)
 if(BUILD_TESTING)
     add_executable(food_tests tests/food_tests.cpp)
@@ -62,16 +71,17 @@ if(BUILD_TESTING)
     add_executable(storage_tests tests/storage_tests.cpp)
     target_link_libraries(storage_tests PRIVATE storage)
     add_test(NAME storage_roundtrip COMMAND storage_tests)
+    add_executable(food_form_tests tests/food_form_tests.cpp)
+    target_link_libraries(food_form_tests PRIVATE food_ui)
+    add_test(NAME food_form COMMAND food_form_tests)
+    set_tests_properties(food_form PROPERTIES TIMEOUT 30
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_PLUGIN_PATH=$<TARGET_FILE_DIR:Qt6::Core>/../plugins;PATH=$<TARGET_FILE_DIR:Qt6::Core>")
     set_tests_properties(food_models refrigerator storage_roundtrip PROPERTIES
         ENVIRONMENT "PATH=$<TARGET_FILE_DIR:Qt6::Core>")
 endif()
 
-qt_add_executable(RefrigeratorManager WIN32
-    main.cpp
-    ui/main_window.h
-    ui/main_window.cpp
-)
-target_link_libraries(RefrigeratorManager PRIVATE storage Qt6::Widgets)
+qt_add_executable(RefrigeratorManager WIN32 main.cpp)
+target_link_libraries(RefrigeratorManager PRIVATE food_ui)
 if(MSVC)
     target_compile_options(RefrigeratorManager PRIVATE /utf-8)
     add_custom_command(TARGET RefrigeratorManager POST_BUILD

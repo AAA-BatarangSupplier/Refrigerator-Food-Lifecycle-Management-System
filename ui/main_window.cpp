@@ -1,4 +1,5 @@
 #include "main_window.h"
+#include "dialogs/food_form_dialog.h"
 #include <data_manager.h>
 #include <QHeaderView>
 #include <QInputDialog>
@@ -59,7 +60,13 @@ void MainWindow::setupUI()
     search->setPlaceholderText("搜索食材名称");
     search->setClearButtonEnabled(true);
     tools->addWidget(search, 1);
-    for (const auto* name : {"添加食材", "编辑", "开封", "删除"}) {
+    auto* add = new QPushButton("添加食材");
+    add->setObjectName("addFood");
+    auto* edit = new QPushButton("编辑");
+    edit->setObjectName("editFood");
+    tools->addWidget(add);
+    tools->addWidget(edit);
+    for (const auto* name : {"开封", "删除"}) {
         auto* button = new QPushButton(name);
         button->setEnabled(false);
         tools->addWidget(button);
@@ -80,36 +87,59 @@ void MainWindow::setupUI()
     empty->setAttribute(Qt::WA_TransparentForMouseEvents);
     auto* overlay = new QVBoxLayout(table->viewport());
     overlay->addWidget(empty);
-    const auto& fridge = manager_.state().fridge;
-    const QStringList categories{"自定义期限", "包装未拆封", "包装已拆封", "自制熟食", "定期提醒"};
-    auto displayDate = [](std::optional<QDate> date) {
-        return date ? date->toString(Qt::ISODate) : QStringLiteral("—");
+    auto selectedId = [table]() -> QString {
+        const auto rows = table->selectionModel()->selectedRows();
+        if (rows.isEmpty() || table->isRowHidden(rows.first().row())) return {};
+        return rows.first().data(Qt::UserRole).toString();
     };
-    for (const auto& id : fridge.search()) {
-        const auto& item = fridge.at(id);
-        const auto& data = item.data();
-        const int row = table->rowCount();
-        table->insertRow(row);
-        const QStringList cells{data.name, QString::number(data.quantity, 'g', 15), data.unit,
-                                categories.at(static_cast<int>(item.managementType())),
-                                displayDate(item.managementDueDate()), displayDate(item.nextCheckDate())};
-        for (int col = 0; col < cells.size(); ++col)
-            table->setItem(row, col, new QTableWidgetItem(cells.at(col)));
-        table->item(row, 0)->setData(Qt::UserRole, id);
-    }
-    empty->setVisible(table->rowCount() == 0);
-    connect(search, &QLineEdit::textChanged, table, [table, empty](const QString& query) {
-        int matches = 0;
-        for (int row = 0; row < table->rowCount(); ++row) {
-            auto* item = table->item(row, 0);
-            bool hit = item && item->text().contains(query.trimmed(), Qt::CaseInsensitive);
-            table->setRowHidden(row, !hit);
-            if (hit) ++matches;
+    auto selectionChanged = [edit, selectedId] { edit->setEnabled(!selectedId().isEmpty()); };
+    connect(table, &QTableWidget::itemSelectionChanged, this, selectionChanged);
+    auto reload = [this, table, empty, search, selectionChanged](const QString& focusId) {
+        table->setRowCount(0);
+        const auto& fridge = manager_.state().fridge;
+        const QStringList categories{"自定义期限", "包装未拆封", "包装已拆封", "自制熟食", "定期提醒"};
+        auto displayDate = [](std::optional<QDate> date) {
+            return date ? date->toString(Qt::ISODate) : QStringLiteral("—");
+        };
+        int selected = -1;
+        for (const auto& id : fridge.search(search->text())) {
+            const auto& item = fridge.at(id);
+            const auto& data = item.data();
+            const int row = table->rowCount();
+            table->insertRow(row);
+            const QStringList cells{data.name, QString::number(data.quantity, 'g', 15), data.unit,
+                                    categories.at(static_cast<int>(item.managementType())),
+                                    displayDate(item.managementDueDate()), displayDate(item.nextCheckDate())};
+            for (int col = 0; col < cells.size(); ++col)
+                table->setItem(row, col, new QTableWidgetItem(cells.at(col)));
+            table->item(row, 0)->setData(Qt::UserRole, id);
+            if (id == focusId) selected = row;
         }
-        empty->setVisible(matches == 0);
-        empty->setText(query.trimmed().isEmpty() ? "暂无库存记录" : "没有匹配的食材");
-    });
-
+        empty->setVisible(table->rowCount() == 0);
+        empty->setText(search->text().trimmed().isEmpty() ? "暂无库存记录" : "没有匹配的食材");
+        if (selected >= 0) table->selectRow(selected);
+        selectionChanged();
+        statusBar()->showMessage(QString("库存 %1 批  ·  当前显示 %2 批  ·  %3")
+            .arg(fridge.size()).arg(table->rowCount()).arg(manager_.filePath()));
+    };
+    reload({});
+    connect(search, &QLineEdit::textChanged, this, [reload, selectedId]{ reload(selectedId()); });
+    auto showForm = [this, reload](const QString& id) {
+        try {
+            FoodFormDialog dialog(manager_, id, this);
+            connect(&dialog, &FoodFormDialog::saved, this, reload);
+            dialog.exec();
+        } catch (const std::exception& ex) {
+            QMessageBox::warning(this, "无法打开表单", QString::fromUtf8(ex.what()));
+        }
+    };
+    connect(add, &QPushButton::clicked, this, [showForm]{ showForm({}); });
+    auto editSelected = [selectedId, showForm] {
+        const auto id = selectedId();
+        if (!id.isEmpty()) showForm(id);
+    };
+    connect(edit, &QPushButton::clicked, this, editSelected);
+    connect(table, &QTableWidget::cellDoubleClicked, this, editSelected);
     auto* reminders = new QWidget;
     pages->addTab(reminders, "提醒中心");
     auto* reminderLayout = new QVBoxLayout(reminders);
@@ -121,7 +151,7 @@ void MainWindow::setupUI()
         message->setAlignment(Qt::AlignCenter);
         lists->addTab(message, title);
     }
-    statusBar()->showMessage(QString("库存 %1 批  ·  %2").arg(table->rowCount()).arg(manager_.filePath()));
+
     setStyleSheet(R"(
         QWidget { font: 10pt "Microsoft YaHei UI"; color: #203c39; background: #f3f7f6; }
         QTabWidget::pane, QTableWidget { background: white; border: 1px solid #dae6e3; }
@@ -129,6 +159,7 @@ void MainWindow::setupUI()
         QTabBar::tab:selected { color: #007565; border-bottom-color: #008675; background: white; }
         QLineEdit, QPushButton { background: white; border: 1px solid #ceded9; border-radius: 5px; padding: 8px 14px; }
         QLineEdit:focus { border-color: #008675; }
+        QPushButton#addFood { background: #007565; color: white; }
         QPushButton:disabled, QMenu::item:disabled { color: #879693; }
         QHeaderView::section { background: #e4f1ee; padding: 10px; border: none; }
         QLabel { color: #607975; background: transparent; }
