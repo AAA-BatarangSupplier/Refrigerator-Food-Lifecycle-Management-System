@@ -1,5 +1,25 @@
 #include "theme.h"
 #include <QPainter>
+#include <QApplication>
+#include <QPalette>
+
+// 弹出的日历、补全列表等独立窗口也需要浅色调色板。
+void Theme::applyLightPalette()
+{
+    auto colors = QApplication::palette();
+    colors.setColor(QPalette::Base, Qt::white);
+    colors.setColor(QPalette::AlternateBase, Qt::white);
+    colors.setColor(QPalette::Window, Qt::white);
+    colors.setColor(QPalette::Button, Qt::white);
+    for (auto role : {QPalette::Text, QPalette::WindowText, QPalette::ButtonText}) {
+        colors.setColor(role, QColor("#203d38"));
+        colors.setColor(QPalette::Disabled, role, QColor("#84958f"));
+    }
+    colors.setColor(QPalette::PlaceholderText, QColor("#637b75"));
+    colors.setColor(QPalette::Highlight, QColor("#00765f"));
+    colors.setColor(QPalette::HighlightedText, Qt::white);
+    QApplication::setPalette(colors);
+}
 
 QIcon Theme::icon(Symbol symbol, QColor color)
 {
@@ -107,6 +127,14 @@ QString Theme::style()
         QDialog QLabel#summary, QDialog QLabel#preview { border-radius:7px; }
         QDialog QCheckBox { spacing:8px; padding:4px; }
         QDialog QCheckBox::indicator:unchecked { width:14px; height:14px; border:1px solid #70988e; border-radius:3px; background:white; }
+        QComboBox QAbstractItemView, QCalendarWidget, QCalendarWidget QAbstractItemView {
+            background-color:white; alternate-background-color:white; color:#203d38;
+            selection-background-color:#00765f; selection-color:white; outline:none;
+        }
+        QComboBox QAbstractItemView { border:1px solid #aecac1; }
+        QCalendarWidget QWidget#qt_calendar_navigationbar,
+        QCalendarWidget QToolButton { background-color:white; color:#155c50; }
+        QCalendarWidget QToolButton:hover { background-color:#e5f5ee; }
         QMenu { border:1px solid #dce5e2; padding:4px; }
         QMenu::item { padding:8px 24px; }
         QMenu::item:selected, QComboBox QAbstractItemView::item:selected { background:#d8eee6; color:#123e34; }

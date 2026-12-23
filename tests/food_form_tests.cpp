@@ -1,6 +1,8 @@
 #include "dialogs/food_form_dialog.h"
 #include "main_window.h"
 #include <QApplication>
+#include <QCalendarWidget>
+#include "theme.h"
 #include <QCheckBox>
 #include <QComboBox>
 #include <QDateEdit>
@@ -19,6 +21,13 @@
 int main(int argc, char** argv)
 {
     QApplication app(argc, argv);
+    QApplication::setStyle("Fusion");
+    auto dark = app.palette();
+    dark.setColor(QPalette::Base, Qt::black);
+    dark.setColor(QPalette::Window, Qt::black);
+    dark.setColor(QPalette::AlternateBase, Qt::black);
+    app.setPalette(dark);
+    Theme::applyLightPalette();
     QTemporaryDir dir;
     CHECK(dir.isValid());
     const auto path = dir.filePath("test.json");
@@ -45,6 +54,17 @@ int main(int argc, char** argv)
     auto* name = form.findChild<QLineEdit*>("name");
     auto* unit = form.findChild<QComboBox*>("unit");
     auto* type = form.findChild<QComboBox*>("type");
+    for (auto* box : {unit, type, window.findChild<QComboBox*>("categoryFilter")}) {
+        box->showPopup();
+        app.processEvents();
+        CHECK(box->view()->palette().base().color() == QColor(Qt::white));
+        CHECK(box->view()->palette().text().color().lightness() < 128);
+        box->hidePopup();
+    }
+    auto* calendar = form.findChild<QDateEdit*>("entry")->calendarWidget();
+    auto* grid = calendar->findChild<QAbstractItemView*>();
+    CHECK(grid && grid->palette().base().color() == QColor(Qt::white));
+    CHECK(grid->palette().alternateBase().color() == QColor(Qt::white));
     auto* qty = form.findChild<QLineEdit*>("quantity");
     auto* save = form.findChild<QPushButton*>("save");
     auto* more = form.findChild<QPushButton*>("more");

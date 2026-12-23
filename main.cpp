@@ -1,4 +1,5 @@
 #include <QApplication>
+#include <theme.h>
 #include <QMessageBox>
 #include "data_manager.h"
 #include "ui/main_window.h"
@@ -7,6 +8,7 @@ int main(int argc, char* argv[])
 {
     QApplication app(argc, argv);
     QApplication::setStyle("Fusion");
+    Theme::applyLightPalette();
     app.setApplicationName("RefrigeratorManager");
     for (;;) {
         try {
