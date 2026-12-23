@@ -1,3 +1,6 @@
+#include "reminder_center_page.h"
+#include <QApplication>
+#include <QTimer>
 #include "dialogs/delete_dialog.h"
 #include "dialogs/open_package_dialog.h"
 #include "main_window.h"
@@ -102,7 +105,12 @@ void MainWindow::setupUI()
             .data(Qt::UserRole + 1).toBool());
     };
     connect(table, &QTableWidget::itemSelectionChanged, this, selectionChanged);
-    auto reload = [this, table, empty, search, selectionChanged](const QString& focusId) {
+    auto* reminders = new ReminderCenterPage(manager_);
+    pages->addTab(reminders, "提醒中心");
+    auto reload = [this, table, empty, search, selectionChanged, reminders, pages](const QString& focusId) {
+        const auto today = QDate::currentDate();
+        const auto count = reminders->refresh(today);
+        pages->setTabText(1, QString("提醒中心（%1）").arg(count));
         table->setRowCount(0);
         const auto& fridge = manager_.state().fridge;
         const QStringList categories{"自定义期限", "包装未拆封", "包装已拆封", "自制熟食", "定期提醒"};
@@ -122,6 +130,19 @@ void MainWindow::setupUI()
                 table->setItem(row, col, new QTableWidgetItem(cells.at(col)));
             table->item(row, 0)->setData(Qt::UserRole, id);
             table->item(row, 0)->setData(Qt::UserRole + 1, item.managementType() == ManagementType::SealedPackaged);
+            const auto status = AlertManager::classify(item.managementDueDate(), today, manager_.state().expiryWarningDays);
+            if (status == DateStatus::Overdue || status == DateStatus::Today || status == DateStatus::Soon) {
+                auto* cell = table->item(row, 4);
+                cell->setForeground(QColor(status == DateStatus::Overdue ? "#ad392d" : "#985211"));
+                cell->setToolTip(status == DateStatus::Overdue ? "待核查处理" :
+                                 status == DateStatus::Today ? "今日到期" : "优先消耗");
+            }
+            if (auto check = item.nextCheckDate(); check && *check <= today) {
+                auto* cell = table->item(row, 5);
+                cell->setText(cell->text() + " 待检查");
+                cell->setToolTip(cell->text());
+                cell->setForeground(QColor("#985211"));
+            }
             if (id == focusId) selected = row;
         }
         empty->setVisible(table->rowCount() == 0);
@@ -167,17 +188,22 @@ void MainWindow::setupUI()
     connect(open, &QPushButton::clicked, this, [operate]{ operate(true); });
     connect(remove, &QPushButton::clicked, this, [operate]{ operate(false); });
 
-    auto* reminders = new QWidget;
-    pages->addTab(reminders, "提醒中心");
-    auto* reminderLayout = new QVBoxLayout(reminders);
-    reminderLayout->setContentsMargins(22, 22, 22, 22);
-    auto* lists = new QTabWidget;
-    reminderLayout->addWidget(lists);
-    for (const auto* title : {"待核查处理", "优先消耗", "周期检查"}) {
-        auto* message = new QLabel("暂无提醒任务");
-        message->setAlignment(Qt::AlignCenter);
-        lists->addTab(message, title);
-    }
+    auto refreshAll = [reload, selectedId] { reload(selectedId()); };
+    connect(reminders, &ReminderCenterPage::inventoryChanged, this, refreshAll);
+    connect(pages, &QTabWidget::currentChanged, this, refreshAll);
+    connect(threshold, &QAction::triggered, this, refreshAll);
+    auto* timer = new QTimer(this);
+    connect(timer, &QTimer::timeout, this, [refreshAll, last = QDate::currentDate()]() mutable {
+        const auto today = QDate::currentDate();
+        if (last != today) {
+            last = today;
+            refreshAll();
+        }
+    });
+    timer->start(1000);
+    connect(qApp, &QGuiApplication::applicationStateChanged, this, [refreshAll](Qt::ApplicationState state) {
+        if (state == Qt::ApplicationActive) refreshAll();
+    });
 
     setStyleSheet(R"(
         QWidget { font: 10pt "Microsoft YaHei UI"; color: #203c39; background: #f3f7f6; }
