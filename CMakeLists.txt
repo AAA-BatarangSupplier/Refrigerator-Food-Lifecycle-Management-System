@@ -11,12 +11,45 @@ if(EXISTS "D:/Qt/6.8.3/msvc2022_64")
     list(APPEND CMAKE_PREFIX_PATH "D:/Qt/6.8.3/msvc2022_64")
 endif()
 find_package(Qt6 REQUIRED COMPONENTS Core Widgets)
+add_library(food_models STATIC
+    models/custom_period_item.cpp
+    models/custom_period_item.h
+    models/date_rules.h
+    models/food_item.cpp
+    models/food_item.h
+    models/homemade_cooked_item.cpp
+    models/homemade_cooked_item.h
+    models/opened_packaged_item.cpp
+    models/opened_packaged_item.h
+    models/package_expiry.cpp
+    models/package_expiry.h
+    models/periodic_reminder_item.cpp
+    models/periodic_reminder_item.h
+    models/reminder_plan.h
+    models/sealed_packaged_item.cpp
+    models/sealed_packaged_item.h
+)
+target_include_directories(food_models PUBLIC models)
+target_link_libraries(food_models PUBLIC Qt6::Core)
+if(MSVC)
+    target_compile_options(food_models PUBLIC /utf-8)
+endif()
+
+include(CTest)
+if(BUILD_TESTING)
+    add_executable(food_tests tests/food_tests.cpp)
+    target_link_libraries(food_tests PRIVATE food_models)
+    add_test(NAME food_models COMMAND food_tests)
+    set_tests_properties(food_models PROPERTIES
+        ENVIRONMENT "PATH=$<TARGET_FILE_DIR:Qt6::Core>")
+endif()
+
 qt_add_executable(RefrigeratorManager WIN32
     main.cpp
     ui/main_window.h
     ui/main_window.cpp
 )
-target_link_libraries(RefrigeratorManager PRIVATE Qt6::Core Qt6::Widgets)
+target_link_libraries(RefrigeratorManager PRIVATE food_models Qt6::Widgets)
 if(MSVC)
     target_compile_options(RefrigeratorManager PRIVATE /utf-8)
     add_custom_command(TARGET RefrigeratorManager POST_BUILD
@@ -24,4 +57,5 @@ if(MSVC)
             --no-translations --no-compiler-runtime "$<TARGET_FILE:RefrigeratorManager>"
         VERBATIM)
 endif()
+
 
