@@ -1,3 +1,5 @@
+#include "dialogs/delete_dialog.h"
+#include "dialogs/open_package_dialog.h"
 #include "main_window.h"
 #include "dialogs/food_form_dialog.h"
 #include <data_manager.h>
@@ -66,12 +68,12 @@ void MainWindow::setupUI()
     edit->setObjectName("editFood");
     tools->addWidget(add);
     tools->addWidget(edit);
-    for (const auto* name : {"开封", "删除"}) {
-        auto* button = new QPushButton(name);
-        button->setEnabled(false);
-        tools->addWidget(button);
-    }
-
+    auto* open = new QPushButton("开封");
+    open->setObjectName("openFood");
+    auto* remove = new QPushButton("删除");
+    remove->setObjectName("deleteFood");
+    tools->addWidget(open);
+    tools->addWidget(remove);
     auto* table = new QTableWidget(0, 6);
     table->setHorizontalHeaderLabels({"食材名称", "数量", "单位", "管理类别", "管理日期", "下次检查日"});
     table->horizontalHeader()->setSectionResizeMode(QHeaderView::Stretch);
@@ -92,7 +94,13 @@ void MainWindow::setupUI()
         if (rows.isEmpty() || table->isRowHidden(rows.first().row())) return {};
         return rows.first().data(Qt::UserRole).toString();
     };
-    auto selectionChanged = [edit, selectedId] { edit->setEnabled(!selectedId().isEmpty()); };
+    auto selectionChanged = [edit, open, remove, selectedId, table] {
+        const bool selected = !selectedId().isEmpty();
+        edit->setEnabled(selected);
+        remove->setEnabled(selected);
+        open->setVisible(selected && table->selectionModel()->selectedRows().first()
+            .data(Qt::UserRole + 1).toBool());
+    };
     connect(table, &QTableWidget::itemSelectionChanged, this, selectionChanged);
     auto reload = [this, table, empty, search, selectionChanged](const QString& focusId) {
         table->setRowCount(0);
@@ -113,6 +121,7 @@ void MainWindow::setupUI()
             for (int col = 0; col < cells.size(); ++col)
                 table->setItem(row, col, new QTableWidgetItem(cells.at(col)));
             table->item(row, 0)->setData(Qt::UserRole, id);
+            table->item(row, 0)->setData(Qt::UserRole + 1, item.managementType() == ManagementType::SealedPackaged);
             if (id == focusId) selected = row;
         }
         empty->setVisible(table->rowCount() == 0);
@@ -140,6 +149,24 @@ void MainWindow::setupUI()
     };
     connect(edit, &QPushButton::clicked, this, editSelected);
     connect(table, &QTableWidget::cellDoubleClicked, this, editSelected);
+    auto operate = [this, selectedId, reload](bool opening) {
+        const auto id = selectedId();
+        if (id.isEmpty()) return;
+        try {
+            std::unique_ptr<BatchDialog> dialog;
+            if (opening) dialog = std::make_unique<OpenPackageDialog>(manager_, id, this);
+            else dialog = std::make_unique<DeleteDialog>(manager_, id, this);
+            if (dialog->exec() == QDialog::Accepted) {
+                reload(dialog->resultId());
+                statusBar()->showMessage(opening ? "开封已保存" : "删除已保存", 3000);
+            }
+        } catch (const std::exception& ex) {
+            QMessageBox::warning(this, "无法操作该批次", QString::fromUtf8(ex.what()));
+        }
+    };
+    connect(open, &QPushButton::clicked, this, [operate]{ operate(true); });
+    connect(remove, &QPushButton::clicked, this, [operate]{ operate(false); });
+
     auto* reminders = new QWidget;
     pages->addTab(reminders, "提醒中心");
     auto* reminderLayout = new QVBoxLayout(reminders);

@@ -8,6 +8,7 @@ class Refrigerator {
 public:
     using Item = std::unique_ptr<FoodItem>;
 
+    static double remainderAfter(double stock, double amount);
     QString add(Item item);
     void edit(const QString& id, Item replacement);
     void remove(const QString& id, std::optional<double> quantity = std::nullopt);

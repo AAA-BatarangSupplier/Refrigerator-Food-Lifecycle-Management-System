@@ -6,9 +6,8 @@
 #include <limits>
 #include <stdexcept>
 
-namespace {
 // 处理 0.3 - 0.1 等浮点运算留下的舍入误差。
-double remainderAfter(double stock, double amount)
+double Refrigerator::remainderAfter(double stock, double amount)
 {
     if (!std::isfinite(amount) || amount <= 0)
         throw std::invalid_argument("操作数量必须为有限正数");
@@ -20,7 +19,6 @@ double remainderAfter(double stock, double amount)
     if (rest == stock)
         throw std::invalid_argument("操作数量过小，无法准确扣减");
     return rest;
-}
 }
 
 std::size_t Refrigerator::indexOf(const QString& id) const

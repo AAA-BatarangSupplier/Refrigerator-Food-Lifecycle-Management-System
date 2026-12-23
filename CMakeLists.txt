@@ -54,6 +54,12 @@ target_link_libraries(storage PUBLIC inventory)
 add_library(food_ui STATIC
     ui/main_window.h
     ui/main_window.cpp
+    ui/dialogs/batch_dialog.h
+    ui/dialogs/batch_dialog.cpp
+    ui/dialogs/delete_dialog.h
+    ui/dialogs/delete_dialog.cpp
+    ui/dialogs/open_package_dialog.h
+    ui/dialogs/open_package_dialog.cpp
     ui/dialogs/food_form_dialog.h
     ui/dialogs/food_form_dialog.cpp
 )
@@ -74,7 +80,10 @@ if(BUILD_TESTING)
     add_executable(food_form_tests tests/food_form_tests.cpp)
     target_link_libraries(food_form_tests PRIVATE food_ui)
     add_test(NAME food_form COMMAND food_form_tests)
-    set_tests_properties(food_form PROPERTIES TIMEOUT 30
+    add_executable(batch_dialog_tests tests/batch_dialog_tests.cpp)
+    target_link_libraries(batch_dialog_tests PRIVATE food_ui)
+    add_test(NAME batch_dialogs COMMAND batch_dialog_tests)
+    set_tests_properties(food_form batch_dialogs PROPERTIES TIMEOUT 30
         ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_PLUGIN_PATH=$<TARGET_FILE_DIR:Qt6::Core>/../plugins;PATH=$<TARGET_FILE_DIR:Qt6::Core>")
     set_tests_properties(food_models refrigerator storage_roundtrip PROPERTIES
         ENVIRONMENT "PATH=$<TARGET_FILE_DIR:Qt6::Core>")
