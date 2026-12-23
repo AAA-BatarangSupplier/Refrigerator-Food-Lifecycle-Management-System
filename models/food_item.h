@@ -33,6 +33,7 @@ protected:
     explicit FoodItem(const FoodData& data, QDate today);
 
 private:
+    friend class Refrigerator; // 只有库存管理类能直接扣减批次数量。
     FoodData data_;
 };
 

@@ -35,12 +35,22 @@ if(MSVC)
     target_compile_options(food_models PUBLIC /utf-8)
 endif()
 
+add_library(inventory STATIC
+    services/refrigerator.cpp
+    services/refrigerator.h
+)
+target_include_directories(inventory PUBLIC services)
+target_link_libraries(inventory PUBLIC food_models)
+
 include(CTest)
 if(BUILD_TESTING)
     add_executable(food_tests tests/food_tests.cpp)
     target_link_libraries(food_tests PRIVATE food_models)
     add_test(NAME food_models COMMAND food_tests)
-    set_tests_properties(food_models PROPERTIES
+    add_executable(refrigerator_tests tests/refrigerator_tests.cpp)
+    target_link_libraries(refrigerator_tests PRIVATE inventory)
+    add_test(NAME refrigerator COMMAND refrigerator_tests)
+    set_tests_properties(food_models refrigerator PROPERTIES
         ENVIRONMENT "PATH=$<TARGET_FILE_DIR:Qt6::Core>")
 endif()
 
@@ -49,7 +59,7 @@ qt_add_executable(RefrigeratorManager WIN32
     ui/main_window.h
     ui/main_window.cpp
 )
-target_link_libraries(RefrigeratorManager PRIVATE food_models Qt6::Widgets)
+target_link_libraries(RefrigeratorManager PRIVATE inventory Qt6::Widgets)
 if(MSVC)
     target_compile_options(RefrigeratorManager PRIVATE /utf-8)
     add_custom_command(TARGET RefrigeratorManager POST_BUILD
