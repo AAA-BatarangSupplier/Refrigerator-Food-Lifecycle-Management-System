@@ -59,6 +59,13 @@ void Refrigerator::remember(const QString& name)
         names_.append(key);
 }
 
+void Refrigerator::restoreKnownNames(const QStringList& names)
+{
+    for (const auto& name : names)
+        if (!name.trimmed().isEmpty())
+            remember(name);
+}
+
 QString Refrigerator::add(Item item)
 {
     if (!item)

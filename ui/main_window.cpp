@@ -1,5 +1,9 @@
 #include "main_window.h"
+#include <data_manager.h>
 #include <QHeaderView>
+#include <QInputDialog>
+#include <QMessageBox>
+#include <limits>
 #include <QLabel>
 #include <QLineEdit>
 #include <QMenuBar>
@@ -9,7 +13,7 @@
 #include <QTabWidget>
 #include <QVBoxLayout>
 
-MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent)
+MainWindow::MainWindow(DataManager& manager, QWidget* parent) : QMainWindow(parent), manager_(manager)
 {
     setWindowTitle("冰箱食材生命周期管理系统");
     resize(1100, 700);
@@ -20,7 +24,26 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent)
 void MainWindow::setupUI()
 {
     auto* settings = menuBar()->addMenu("设置");
-    settings->addAction("临期阈值设置")->setEnabled(false);
+    auto* threshold = settings->addAction("临期阈值设置");
+    connect(threshold, &QAction::triggered, this, [this] {
+        bool accepted = false;
+        const int days = QInputDialog::getInt(this, "临期阈值设置", "提前多少天提醒（0 表示仅当天）",
+            manager_.state().expiryWarningDays, 0, std::numeric_limits<int>::max(), 1, &accepted);
+        if (!accepted)
+            return;
+        for (;;) {
+            try {
+                manager_.update([days](InventoryState& state) { state.expiryWarningDays = days; });
+                statusBar()->showMessage(QString("已保存临期阈值 %1 天  ·  %2").arg(days).arg(manager_.filePath()));
+                return;
+            } catch (const std::exception& ex) {
+                if (QMessageBox::warning(this, "设置未保存",
+                        manager_.filePath() + "\n" + QString::fromUtf8(ex.what()),
+                        QMessageBox::Retry | QMessageBox::Cancel) != QMessageBox::Retry)
+                    return;
+            }
+        }
+    });
     settings->addAction("标签管理")->setEnabled(false);
 
     auto* pages = new QTabWidget(this);
@@ -57,6 +80,24 @@ void MainWindow::setupUI()
     empty->setAttribute(Qt::WA_TransparentForMouseEvents);
     auto* overlay = new QVBoxLayout(table->viewport());
     overlay->addWidget(empty);
+    const auto& fridge = manager_.state().fridge;
+    const QStringList categories{"自定义期限", "包装未拆封", "包装已拆封", "自制熟食", "定期提醒"};
+    auto displayDate = [](std::optional<QDate> date) {
+        return date ? date->toString(Qt::ISODate) : QStringLiteral("—");
+    };
+    for (const auto& id : fridge.search()) {
+        const auto& item = fridge.at(id);
+        const auto& data = item.data();
+        const int row = table->rowCount();
+        table->insertRow(row);
+        const QStringList cells{data.name, QString::number(data.quantity, 'g', 15), data.unit,
+                                categories.at(static_cast<int>(item.managementType())),
+                                displayDate(item.managementDueDate()), displayDate(item.nextCheckDate())};
+        for (int col = 0; col < cells.size(); ++col)
+            table->setItem(row, col, new QTableWidgetItem(cells.at(col)));
+        table->item(row, 0)->setData(Qt::UserRole, id);
+    }
+    empty->setVisible(table->rowCount() == 0);
     connect(search, &QLineEdit::textChanged, table, [table, empty](const QString& query) {
         int matches = 0;
         for (int row = 0; row < table->rowCount(); ++row) {
@@ -80,7 +121,7 @@ void MainWindow::setupUI()
         message->setAlignment(Qt::AlignCenter);
         lists->addTab(message, title);
     }
-    statusBar()->showMessage("窗口预览  ·  库存操作和设置尚未接入");
+    statusBar()->showMessage(QString("库存 %1 批  ·  %2").arg(table->rowCount()).arg(manager_.filePath()));
     setStyleSheet(R"(
         QWidget { font: 10pt "Microsoft YaHei UI"; color: #203c39; background: #f3f7f6; }
         QTabWidget::pane, QTableWidget { background: white; border: 1px solid #dae6e3; }

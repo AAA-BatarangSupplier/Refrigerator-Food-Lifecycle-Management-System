@@ -42,6 +42,15 @@ add_library(inventory STATIC
 target_include_directories(inventory PUBLIC services)
 target_link_libraries(inventory PUBLIC food_models)
 
+add_library(storage STATIC
+    storage/data_manager.cpp
+    storage/data_manager.h
+    storage/inventory_json.cpp
+    storage/inventory_json.h
+)
+target_include_directories(storage PUBLIC storage)
+target_link_libraries(storage PUBLIC inventory)
+
 include(CTest)
 if(BUILD_TESTING)
     add_executable(food_tests tests/food_tests.cpp)
@@ -50,7 +59,10 @@ if(BUILD_TESTING)
     add_executable(refrigerator_tests tests/refrigerator_tests.cpp)
     target_link_libraries(refrigerator_tests PRIVATE inventory)
     add_test(NAME refrigerator COMMAND refrigerator_tests)
-    set_tests_properties(food_models refrigerator PROPERTIES
+    add_executable(storage_tests tests/storage_tests.cpp)
+    target_link_libraries(storage_tests PRIVATE storage)
+    add_test(NAME storage_roundtrip COMMAND storage_tests)
+    set_tests_properties(food_models refrigerator storage_roundtrip PROPERTIES
         ENVIRONMENT "PATH=$<TARGET_FILE_DIR:Qt6::Core>")
 endif()
 
@@ -59,7 +71,7 @@ qt_add_executable(RefrigeratorManager WIN32
     ui/main_window.h
     ui/main_window.cpp
 )
-target_link_libraries(RefrigeratorManager PRIVATE inventory Qt6::Widgets)
+target_link_libraries(RefrigeratorManager PRIVATE storage Qt6::Widgets)
 if(MSVC)
     target_compile_options(RefrigeratorManager PRIVATE /utf-8)
     add_custom_command(TARGET RefrigeratorManager POST_BUILD
