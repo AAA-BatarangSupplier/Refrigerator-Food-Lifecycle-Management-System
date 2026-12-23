@@ -9,7 +9,11 @@ class MainWindow : public QMainWindow
 public:
     explicit MainWindow(DataManager& manager, QWidget* parent = nullptr);
 
+protected:
+    void resizeEvent(QResizeEvent* event) override;
+
 private:
+    class InventoryOverview* overview_ = nullptr;
     DataManager& manager_;
     void setupUI();
 };

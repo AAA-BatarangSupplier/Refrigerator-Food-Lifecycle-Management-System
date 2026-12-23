@@ -4,7 +4,8 @@
 DeleteDialog::DeleteDialog(DataManager& manager, const QString& id, QWidget* parent)
     : BatchDialog(manager, id, "删除食材", "删除", parent)
 {
-    confirm_->setStyleSheet("QPushButton#confirm:enabled { background:#ad392d; color:white; }");
+    confirm_->setStyleSheet("QPushButton#confirm:enabled { background:#ad392d; border-color:#ad392d; color:white; }");
+    confirm_->setProperty("destructive", true);
     refresh();
 }
 

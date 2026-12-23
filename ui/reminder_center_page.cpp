@@ -49,6 +49,7 @@ ReminderCenterPage::ReminderCenterPage(DataManager& manager, QWidget* parent)
         table->setHeaderLabels(i == 2
             ? QStringList{"食材名称","库存","检查内容","应检查日","状态","操作"}
             : QStringList{"食材名称","库存","入库日期","管理日期","状态","操作"});
+        table->header()->setDefaultAlignment(Qt::AlignCenter);
         table->header()->setStretchLastSection(false);
         table->header()->setSectionResizeMode(QHeaderView::Stretch);
         table->header()->setMinimumSectionSize(98);
@@ -67,6 +68,11 @@ ReminderCenterPage::ReminderCenterPage(DataManager& manager, QWidget* parent)
     connect(tabs_, &QTabWidget::currentChanged, feedback_, &QLabel::clear);
 }
 
+void ReminderCenterPage::showList(int index)
+{
+    tabs_->setCurrentIndex(index);
+}
+
 int ReminderCenterPage::refresh(QDate today)
 {
     const auto& state = manager_.state();
@@ -83,6 +89,7 @@ int ReminderCenterPage::refresh(QDate today)
 void ReminderCenterPage::display(int index, const std::vector<DueBatch>& rows, QDate today)
 {
     auto* table = tables_[index];
+    counts_.at(index) = static_cast<int>(rows.size());
     table->clear();
     tabs_->setTabText(index, QString("%1（%2）").arg(titles[index]).arg(rows.size()));
     if (rows.empty()) {
@@ -110,7 +117,13 @@ void ReminderCenterPage::display(int index, const std::vector<DueBatch>& rows, Q
         row->setToolTip(2, description);
         row->setForeground(4, QColor(days < 0 ? "#ad392d" : days == 0 ? "#985211" : "#007565"));
         auto* action = new QPushButton(index == 2 ? "完成检查" : "查看依据");
-        table->setItemWidget(row, 5, action);
+        action->setObjectName(index == 2 ? "finish" : "details");
+        for (int col = 0; col < 5; ++col) row->setTextAlignment(col, Qt::AlignCenter);
+        auto* cell = new QWidget;
+        auto* holder = new QVBoxLayout(cell);
+        holder->setContentsMargins(6,5,6,5);
+        holder->addWidget(action);
+        table->setItemWidget(row, 5, cell);
         connect(action, &QPushButton::clicked, this, [this, task, index] {
             if (index == 2) complete(task);
             else details(task.id);

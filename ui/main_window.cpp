@@ -1,4 +1,8 @@
+#include "theme.h"
+#include "inventory_overview.h"
 #include "reminder_center_page.h"
+#include <QMenu>
+#include <QLocale>
 #include "dialogs/tag_manager_dialog.h"
 #include <QComboBox>
 #include <QSignalBlocker>
@@ -31,9 +35,39 @@ MainWindow::MainWindow(DataManager& manager, QWidget* parent) : QMainWindow(pare
     setupUI();
 }
 
+void MainWindow::resizeEvent(QResizeEvent* event)
+{
+    QMainWindow::resizeEvent(event);
+    if (overview_) overview_->setVisible(height() >= 580);
+}
+
 void MainWindow::setupUI()
 {
-    auto* settings = menuBar()->addMenu("设置");
+    setStyleSheet(Theme::style());
+    statusBar()->setToolTip(manager_.filePath());
+    setWindowIcon(Theme::icon(Theme::Fridge));
+    auto* mast = new QFrame;
+    mast->setObjectName("mast");
+    auto* top = new QHBoxLayout(mast);
+    top->setContentsMargins(22,11,22,11);
+    top->setSpacing(12);
+    auto* logo = new QLabel;
+    logo->setPixmap(Theme::icon(Theme::Fridge, QColor("#88edd0")).pixmap(30,30));
+    auto* brand = new QLabel("冰箱食材管理");
+    brand->setObjectName("brand");
+    auto* date = new QLabel;
+    date->setObjectName("today");
+    auto* config = new QPushButton(Theme::icon(Theme::Settings, Qt::white), " 设置");
+    config->setObjectName("settings");
+    auto* settings = new QMenu(config);
+    config->setMenu(settings);
+    top->addWidget(logo);
+    top->addWidget(brand);
+    top->addStretch();
+    top->addWidget(date);
+    top->addSpacing(8);
+    top->addWidget(config);
+    setMenuWidget(mast);
     auto* threshold = settings->addAction("临期阈值设置");
     connect(threshold, &QAction::triggered, this, [this] {
         bool accepted = false;
@@ -58,12 +92,15 @@ void MainWindow::setupUI()
     manageTags->setObjectName("manageTags");
 
     auto* pages = new QTabWidget(this);
+    pages->setObjectName("sections");
     setCentralWidget(pages);
     auto* inventory = new QWidget;
     pages->addTab(inventory, "我的冰箱");
     auto* layout = new QVBoxLayout(inventory);
     layout->setContentsMargins(22, 22, 22, 22);
     layout->setSpacing(16);
+    auto* overview = overview_ = new InventoryOverview;
+    layout->addWidget(overview);
     auto* tools = new QHBoxLayout;
     layout->addLayout(tools);
     auto* search = new QLineEdit;
@@ -83,6 +120,10 @@ void MainWindow::setupUI()
     tools->addWidget(open);
     tools->addWidget(remove);
     search->setObjectName("foodSearch");
+    search->addAction(Theme::icon(Theme::Search), QLineEdit::LeadingPosition);
+    add->setIcon(Theme::icon(Theme::Plus, Qt::white));
+    edit->setIcon(Theme::icon(Theme::Edit));
+    remove->setIcon(Theme::icon(Theme::Delete, QColor("#ac3b37")));
     auto* filters = new QHBoxLayout;
     layout->addLayout(filters);
     auto* category = new QComboBox;
@@ -107,6 +148,13 @@ void MainWindow::setupUI()
     auto* table = new QTableWidget(0, 7);
     table->setHorizontalHeaderLabels({"食材名称", "数量", "单位", "管理类别", "管理日期", "下次检查日", "标签"});
     table->horizontalHeader()->setSectionResizeMode(QHeaderView::Stretch);
+
+    for (int col : {1,2,5}) table->horizontalHeader()->setSectionResizeMode(col,QHeaderView::Fixed);
+    table->horizontalHeader()->setMinimumSectionSize(62);
+    table->setColumnWidth(1,70);
+    table->setColumnWidth(2,62);
+    table->setColumnWidth(5,168);
+    table->verticalHeader()->setDefaultSectionSize(52);
     table->verticalHeader()->hide();
     table->setSelectionBehavior(QAbstractItemView::SelectRows);
     table->setSelectionMode(QAbstractItemView::SingleSelection);
@@ -134,7 +182,16 @@ void MainWindow::setupUI()
     connect(table, &QTableWidget::itemSelectionChanged, this, selectionChanged);
     auto* reminders = new ReminderCenterPage(manager_);
     pages->addTab(reminders, "提醒中心");
-    auto reload = [this, table, empty, search, selectionChanged, reminders, pages,
+    pages->setTabIcon(0, Theme::icon(Theme::Fridge));
+    pages->setTabIcon(1, Theme::icon(Theme::Bell));
+    connect(overview, &InventoryOverview::navigate, this, [pages,reminders,reset](int index) {
+        if (index < 0) reset->click();
+        else {
+            pages->setCurrentWidget(reminders);
+            reminders->showList(index);
+        }
+    });
+    auto reload = [this, overview, date, table, empty, search, selectionChanged, reminders, pages,
                    category, tag, reset, countLabel]
                   (const QString& focusId) {
         const auto& tags = manager_.state().tags;
@@ -158,7 +215,10 @@ void MainWindow::setupUI()
         const bool filtered = type || tag->currentIndex() > 0 || !search->text().trimmed().isEmpty();
         reset->setEnabled(filtered);
         const auto today = QDate::currentDate();
+        date->setText(QLocale(QLocale::Chinese).toString(today, "yyyy年M月d日  dddd"));
         const auto count = reminders->refresh(today);
+        overview->updateCounts(static_cast<int>(manager_.state().fridge.size()), reminders->listCount(1),
+                               reminders->listCount(0), reminders->listCount(2));
         pages->setTabText(1, QString("提醒中心（%1）").arg(count));
         table->setRowCount(0);
         const auto& fridge = manager_.state().fridge;
@@ -179,7 +239,12 @@ void MainWindow::setupUI()
                                     categories.at(static_cast<int>(item.managementType())),
                                     displayDate(item.managementDueDate()), displayDate(item.nextCheckDate()), labels.isEmpty() ? QStringLiteral("—") : labels.join("、")};
             for (int col = 0; col < cells.size(); ++col)
-                table->setItem(row, col, new QTableWidgetItem(cells.at(col)));
+            {
+                auto* cell = new QTableWidgetItem(cells.at(col));
+                cell->setTextAlignment(Qt::AlignCenter);
+                cell->setToolTip(cells.at(col));
+                table->setItem(row, col, cell);
+            }
             table->item(row, 0)->setData(Qt::UserRole, id);
             table->item(row, 0)->setData(Qt::UserRole + 1, item.managementType() == ManagementType::SealedPackaged);
             table->item(row, 6)->setToolTip(cells.at(6));
@@ -187,6 +252,8 @@ void MainWindow::setupUI()
             if (status == DateStatus::Overdue || status == DateStatus::Today || status == DateStatus::Soon) {
                 auto* cell = table->item(row, 4);
                 cell->setForeground(QColor(status == DateStatus::Overdue ? "#ad392d" : "#985211"));
+                const auto hint = status == DateStatus::Overdue ? "待核查" : status == DateStatus::Today ? "今日到期" : "临期";
+                cell->setText(cell->text() + "\n" + hint);
                 cell->setToolTip(status == DateStatus::Overdue ? "待核查处理" :
                                  status == DateStatus::Today ? "今日到期" : "优先消耗");
             }
@@ -199,12 +266,12 @@ void MainWindow::setupUI()
             if (id == focusId) selected = row;
         }
         empty->setVisible(table->rowCount() == 0);
-        empty->setText(filtered ? "没有匹配的食材，请调整筛选条件" : "暂无库存记录");
+        empty->setText(filtered ? "没有匹配的食材，请调整筛选条件" : "冰箱里还没有食材\n\n点击「添加食材」记录第一批库存");
         countLabel->setText(QString("显示 %1 / %2 批").arg(table->rowCount()).arg(fridge.size()));
         if (selected >= 0) table->selectRow(selected);
         selectionChanged();
-        statusBar()->showMessage(QString("库存 %1 批  ·  当前显示 %2 批  ·  %3")
-            .arg(fridge.size()).arg(table->rowCount()).arg(manager_.filePath()));
+        statusBar()->showMessage(QString("本地库存  ·  共 %1 批，显示 %2 批    |    双击食材查看或编辑    ·    临期阈值 %3 天")
+            .arg(fridge.size()).arg(table->rowCount()).arg(manager_.state().expiryWarningDays));
     };
     reload({});
     connect(search, &QLineEdit::textChanged, this, [reload, selectedId]{ reload(selectedId()); });
@@ -273,17 +340,4 @@ void MainWindow::setupUI()
         if (state == Qt::ApplicationActive) refreshAll();
     });
 
-    setStyleSheet(R"(
-        QWidget { font: 10pt "Microsoft YaHei UI"; color: #203c39; background: #f3f7f6; }
-        QTabWidget::pane, QTableWidget { background: white; border: 1px solid #dae6e3; }
-        QTabBar::tab { padding: 12px 24px; border-bottom: 3px solid transparent; }
-        QTabBar::tab:selected { color: #007565; border-bottom-color: #008675; background: white; }
-        QComboBox, QLineEdit, QPushButton { background: white; border: 1px solid #ceded9; border-radius: 5px; padding: 8px 14px; }
-        QLineEdit:focus { border-color: #008675; }
-        QPushButton#addFood { background: #007565; color: white; }
-        QPushButton:disabled, QMenu::item:disabled { color: #879693; }
-        QHeaderView::section { background: #e4f1ee; padding: 10px; border: none; }
-        QLabel { color: #607975; background: transparent; }
-    )");
 }
-

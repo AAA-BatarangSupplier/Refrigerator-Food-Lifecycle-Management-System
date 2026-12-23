@@ -19,6 +19,7 @@
 #include <QPlainTextEdit>
 #include <QPushButton>
 #include <QScrollArea>
+#include <QScreen>
 #include <QSpinBox>
 #include <QStringListModel>
 #include <QVBoxLayout>
@@ -29,7 +30,7 @@ FoodFormDialog::FoodFormDialog(DataManager& manager, QString id, QWidget* parent
     : QDialog(parent), manager_(manager), id_(id)
 {
     setWindowTitle(id.isEmpty() ? "添加食材" : "编辑食材");
-    resize(580, 680);
+    resize(580, qMin(680, screen()->availableGeometry().height() - 70));
     setStyleSheet(R"(
         QDialog, QScrollArea, QWidget#fields { background: white; border: none; }
         QLabel, QCheckBox { background: transparent; color: #284941; }
@@ -41,6 +42,9 @@ FoodFormDialog::FoodFormDialog(DataManager& manager, QString id, QWidget* parent
     )");
     auto* outer = new QVBoxLayout(this);
     outer->setContentsMargins(18, 14, 18, 16);
+    auto* heading = new QLabel(id.isEmpty() ? "添加食材" : "编辑食材");
+    heading->setObjectName("heading");
+    outer->addWidget(heading);
     auto* scroll = new QScrollArea;
     scroll->setWidgetResizable(true);
     auto* fields = new QWidget;
@@ -49,7 +53,9 @@ FoodFormDialog::FoodFormDialog(DataManager& manager, QString id, QWidget* parent
     outer->addWidget(scroll);
     form_ = new QFormLayout(fields);
     form_->setFieldGrowthPolicy(QFormLayout::AllNonFixedFieldsGrow);
-    form_->setVerticalSpacing(10);
+    form_->setVerticalSpacing(9);
+    form_->setHorizontalSpacing(16);
+    form_->setLabelAlignment(Qt::AlignLeft | Qt::AlignVCenter);
 
     auto date = [](const char* key) {
         auto* widget = new QDateEdit;

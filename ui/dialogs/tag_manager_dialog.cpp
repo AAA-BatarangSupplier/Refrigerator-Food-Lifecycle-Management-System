@@ -21,6 +21,7 @@ TagManagerDialog::TagManagerDialog(DataManager& manager, QWidget* parent)
     list_->setObjectName("tagList");
     list_->setRootIsDecorated(false);
     list_->setHeaderLabels({"标签名称", "关联批次数"});
+    list_->header()->setDefaultAlignment(Qt::AlignCenter);
     list_->header()->setSectionResizeMode(QHeaderView::Stretch);
     list_->setStyleSheet("QTreeWidget { background:white; border:1px solid #dae6e3; }"
                          "QTreeWidget::item { height:34px; }");
@@ -77,6 +78,8 @@ void TagManagerDialog::refresh(const QString& selected)
             ++counts[tag];
     for (auto it = state.tags.cbegin(); it != state.tags.cend(); ++it) {
         auto* row = new QTreeWidgetItem(list_, {it.value(), QString::number(counts.value(it.key()))});
+        row->setTextAlignment(0, Qt::AlignCenter);
+        row->setTextAlignment(1, Qt::AlignCenter);
         row->setData(0, Qt::UserRole, it.key());
         if (it.key() == selected) list_->setCurrentItem(row);
     }

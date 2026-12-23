@@ -60,6 +60,10 @@ target_include_directories(storage PUBLIC storage)
 target_link_libraries(storage PUBLIC inventory)
 
 add_library(food_ui STATIC
+    ui/theme.h
+    ui/theme.cpp
+    ui/inventory_overview.h
+    ui/inventory_overview.cpp
     ui/main_window.h
     ui/dialogs/tag_manager_dialog.h
     ui/dialogs/tag_manager_dialog.cpp
@@ -116,5 +120,3 @@ if(MSVC)
             --no-translations --no-compiler-runtime "$<TARGET_FILE:RefrigeratorManager>"
         VERBATIM)
 endif()
-
-

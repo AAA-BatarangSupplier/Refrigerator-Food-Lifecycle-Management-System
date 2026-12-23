@@ -34,6 +34,8 @@ BatchDialog::BatchDialog(DataManager& manager, const QString& id, const QString&
     layout->addWidget(info);
     form_ = new QFormLayout;
     form_->setFieldGrowthPolicy(QFormLayout::AllNonFixedFieldsGrow);
+    form_->setLabelAlignment(Qt::AlignLeft | Qt::AlignVCenter);
+    form_->setHorizontalSpacing(16);
     layout->addLayout(form_);
     quantity_ = new QLineEdit(stock);
     quantity_->setObjectName("amount");
@@ -41,6 +43,7 @@ BatchDialog::BatchDialog(DataManager& manager, const QString& id, const QString&
     auto* all = new QPushButton("全部");
     all->setAutoDefault(false);
     auto* row = new QHBoxLayout;
+    row->setSpacing(8);
     row->addWidget(quantity_);
     row->addWidget(all);
     form_->addRow(action + "数量", row);
@@ -71,7 +74,9 @@ void BatchDialog::refresh()
     try {
         const auto rest = Refrigerator::remainderAfter(batch_.quantity, quantity_->text().toDouble());
         summary_->setText(preview(rest));
-        summary_->setStyleSheet("color:#006755;background:#e5f5ee;padding:10px");
+        summary_->setStyleSheet(confirm_->property("destructive").toBool()
+            ? "color:#9c3028;background:#fff0ed;padding:10px"
+            : "color:#006755;background:#e5f5ee;padding:10px");
         confirm_->setEnabled(true);
     } catch (const std::exception& e) {
         summary_->setStyleSheet("color:#9c3028;background:#fff0ed;padding:10px");

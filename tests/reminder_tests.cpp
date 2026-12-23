@@ -55,7 +55,11 @@ int main(int argc, char** argv)
     MainWindow window(manager);
     window.show();
     auto* tabs = qobject_cast<QTabWidget*>(window.centralWidget());
-    tabs->setCurrentIndex(1);
+    auto* shortcut = window.findChild<QPushButton*>("overview1");
+    CHECK(shortcut && shortcut->isVisible());
+    shortcut->click();
+    CHECK(tabs->currentIndex() == 1);
+    CHECK(window.findChild<QTabWidget*>("reminderLists")->currentIndex() == 1);
     auto* listsTab = window.findChild<QTabWidget*>("reminderLists");
     auto* checks = window.findChild<QTreeWidget*>("checkList");
     auto* priority = window.findChild<QTreeWidget*>("priorityList");
@@ -68,7 +72,7 @@ int main(int argc, char** argv)
     listsTab->setCurrentIndex(2);
     CHECK(checks->topLevelItemCount() == 2);
     auto finish = [&] {
-        auto* button = qobject_cast<QPushButton*>(checks->itemWidget(checks->topLevelItem(0), 5));
+        auto* button = checks->itemWidget(checks->topLevelItem(0), 5)->findChild<QPushButton*>();
         button->click();
     };
     QLockFile lock(path + ".lock");
