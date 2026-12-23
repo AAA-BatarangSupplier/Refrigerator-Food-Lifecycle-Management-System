@@ -1,4 +1,5 @@
 #include "food_form_dialog.h"
+#include "tag_manager.h"
 #include "custom_period_item.h"
 #include "homemade_cooked_item.h"
 #include "opened_packaged_item.h"
@@ -146,7 +147,7 @@ FoodFormDialog::FoodFormDialog(DataManager& manager, QString id, QWidget* parent
         auto name = QInputDialog::getText(this, "新建标签", "标签名称").trimmed();
         if (name.isEmpty()) return;
         for (auto* action : tags_->actions()) {
-            if (action->text() == name) {
+            if (action->text().trimmed().compare(name, Qt::CaseInsensitive) == 0) {
                 action->setChecked(true);
                 return;
             }
@@ -391,7 +392,8 @@ void FoodFormDialog::submit(bool keepAdding)
         savedId = item->data().id;
         manager_.update([&](InventoryState& state) {
             for (auto* action : tags_->actions())
-                if (action->isChecked()) state.tags.insert(action->data().toString(), action->text());
+                if (action->isChecked() && !state.tags.contains(action->data().toString()))
+                    TagManager::create(state, action->text(), action->data().toString());
             if (id_.isEmpty()) state.fridge.add(std::move(item));
             else state.fridge.edit(id_, std::move(item));
         });

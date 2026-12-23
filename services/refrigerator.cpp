@@ -57,6 +57,12 @@ void Refrigerator::remember(const QString& name)
         names_.append(key);
 }
 
+void Refrigerator::detachTag(const QString& tagId)
+{
+    for (auto& item : items_)
+        item->data_.tags.removeAll(tagId);
+}
+
 void Refrigerator::restoreKnownNames(const QStringList& names)
 {
     for (const auto& name : names)

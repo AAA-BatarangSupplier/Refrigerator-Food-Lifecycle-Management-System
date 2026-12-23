@@ -49,6 +49,8 @@ target_include_directories(inventory PUBLIC services)
 target_link_libraries(inventory PUBLIC food_models)
 
 add_library(storage STATIC
+    services/tag_manager.h
+    services/tag_manager.cpp
     storage/data_manager.cpp
     storage/data_manager.h
     storage/inventory_json.cpp
@@ -59,6 +61,8 @@ target_link_libraries(storage PUBLIC inventory)
 
 add_library(food_ui STATIC
     ui/main_window.h
+    ui/dialogs/tag_manager_dialog.h
+    ui/dialogs/tag_manager_dialog.cpp
     ui/main_window.cpp
     ui/reminder_center_page.h
     ui/reminder_center_page.cpp
@@ -94,7 +98,10 @@ if(BUILD_TESTING)
     add_executable(reminder_tests tests/reminder_tests.cpp)
     target_link_libraries(reminder_tests PRIVATE food_ui)
     add_test(NAME reminders COMMAND reminder_tests)
-    set_tests_properties(food_form batch_dialogs reminders PROPERTIES TIMEOUT 30
+    add_executable(tag_tests tests/tag_tests.cpp)
+    target_link_libraries(tag_tests PRIVATE food_ui)
+    add_test(NAME tags_and_filters COMMAND tag_tests)
+    set_tests_properties(food_form batch_dialogs reminders tags_and_filters PROPERTIES TIMEOUT 30
         ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_PLUGIN_PATH=$<TARGET_FILE_DIR:Qt6::Core>/../plugins;PATH=$<TARGET_FILE_DIR:Qt6::Core>")
     set_tests_properties(food_models refrigerator storage_roundtrip PROPERTIES
         ENVIRONMENT "PATH=$<TARGET_FILE_DIR:Qt6::Core>")

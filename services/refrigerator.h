@@ -25,6 +25,7 @@ public:
                        std::optional<ManagementType> type = std::nullopt,
                        const QString& tagId = {}) const;
     const QStringList& knownFoodNames() const { return names_; }
+    void detachTag(const QString& tagId);
     void restoreKnownNames(const QStringList& names);
     std::size_t size() const { return items_.size(); }
 

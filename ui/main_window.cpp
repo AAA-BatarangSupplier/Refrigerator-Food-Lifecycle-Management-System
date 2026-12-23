@@ -1,4 +1,8 @@
 #include "reminder_center_page.h"
+#include "dialogs/tag_manager_dialog.h"
+#include <QComboBox>
+#include <QSignalBlocker>
+#include <algorithm>
 #include <QApplication>
 #include <QTimer>
 #include "dialogs/delete_dialog.h"
@@ -50,7 +54,8 @@ void MainWindow::setupUI()
             }
         }
     });
-    settings->addAction("标签管理")->setEnabled(false);
+    auto* manageTags = settings->addAction("标签管理");
+    manageTags->setObjectName("manageTags");
 
     auto* pages = new QTabWidget(this);
     setCentralWidget(pages);
@@ -77,8 +82,30 @@ void MainWindow::setupUI()
     remove->setObjectName("deleteFood");
     tools->addWidget(open);
     tools->addWidget(remove);
-    auto* table = new QTableWidget(0, 6);
-    table->setHorizontalHeaderLabels({"食材名称", "数量", "单位", "管理类别", "管理日期", "下次检查日"});
+    search->setObjectName("foodSearch");
+    auto* filters = new QHBoxLayout;
+    layout->addLayout(filters);
+    auto* category = new QComboBox;
+    category->setObjectName("categoryFilter");
+    category->addItems({"全部类别","自定义期限","包装未拆封","包装已拆封","自制熟食","定期提醒"});
+    auto* tag = new QComboBox;
+    tag->setObjectName("tagFilter");
+    tag->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
+    tag->setMinimumContentsLength(10);
+    auto* reset = new QPushButton("清空筛选");
+    reset->setObjectName("clearFilters");
+    auto* countLabel = new QLabel;
+    filters->addWidget(new QLabel("管理类别"));
+    filters->addWidget(category);
+    filters->addSpacing(10);
+    filters->addWidget(new QLabel("标签"));
+    filters->addWidget(tag);
+    filters->addWidget(reset);
+    filters->addStretch();
+    filters->addWidget(countLabel);
+
+    auto* table = new QTableWidget(0, 7);
+    table->setHorizontalHeaderLabels({"食材名称", "数量", "单位", "管理类别", "管理日期", "下次检查日", "标签"});
     table->horizontalHeader()->setSectionResizeMode(QHeaderView::Stretch);
     table->verticalHeader()->hide();
     table->setSelectionBehavior(QAbstractItemView::SelectRows);
@@ -107,7 +134,29 @@ void MainWindow::setupUI()
     connect(table, &QTableWidget::itemSelectionChanged, this, selectionChanged);
     auto* reminders = new ReminderCenterPage(manager_);
     pages->addTab(reminders, "提醒中心");
-    auto reload = [this, table, empty, search, selectionChanged, reminders, pages](const QString& focusId) {
+    auto reload = [this, table, empty, search, selectionChanged, reminders, pages,
+                   category, tag, reset, countLabel]
+                  (const QString& focusId) {
+        const auto& tags = manager_.state().tags;
+        if (!tag->count() || tag->property("definitions") != QVariant::fromValue(tags)) {
+            const QSignalBlocker pause(tag);
+            const auto oldId = tag->currentData().toString();
+            const bool untagged = tag->currentIndex() == 1;
+            tag->clear();
+            tag->addItems({"全部标签", "未贴标签"});
+            auto ids = tags.keys();
+            std::sort(ids.begin(), ids.end(), [&](const QString& a, const QString& b) {
+                return QString::localeAwareCompare(tags.value(a), tags.value(b)) < 0;
+            });
+            for (const auto& id : ids) tag->addItem(tags.value(id), id);
+            tag->setCurrentIndex(untagged ? 1 : std::max(0, tag->findData(oldId)));
+            tag->setProperty("definitions", QVariant::fromValue(tags));
+        }
+        std::optional<ManagementType> type;
+        if (category->currentIndex() > 0)
+            type = static_cast<ManagementType>(category->currentIndex() - 1);
+        const bool filtered = type || tag->currentIndex() > 0 || !search->text().trimmed().isEmpty();
+        reset->setEnabled(filtered);
         const auto today = QDate::currentDate();
         const auto count = reminders->refresh(today);
         pages->setTabText(1, QString("提醒中心（%1）").arg(count));
@@ -118,18 +167,22 @@ void MainWindow::setupUI()
             return date ? date->toString(Qt::ISODate) : QStringLiteral("—");
         };
         int selected = -1;
-        for (const auto& id : fridge.search(search->text())) {
+        for (const auto& id : fridge.search(search->text(), type, tag->currentData().toString())) {
             const auto& item = fridge.at(id);
             const auto& data = item.data();
+            if (tag->currentIndex() == 1 && !data.tags.isEmpty()) continue;
+            QStringList labels;
+            for (const auto& key : data.tags) labels.append(tags.value(key));
             const int row = table->rowCount();
             table->insertRow(row);
             const QStringList cells{data.name, QString::number(data.quantity, 'g', 15), data.unit,
                                     categories.at(static_cast<int>(item.managementType())),
-                                    displayDate(item.managementDueDate()), displayDate(item.nextCheckDate())};
+                                    displayDate(item.managementDueDate()), displayDate(item.nextCheckDate()), labels.isEmpty() ? QStringLiteral("—") : labels.join("、")};
             for (int col = 0; col < cells.size(); ++col)
                 table->setItem(row, col, new QTableWidgetItem(cells.at(col)));
             table->item(row, 0)->setData(Qt::UserRole, id);
             table->item(row, 0)->setData(Qt::UserRole + 1, item.managementType() == ManagementType::SealedPackaged);
+            table->item(row, 6)->setToolTip(cells.at(6));
             const auto status = AlertManager::classify(item.managementDueDate(), today, manager_.state().expiryWarningDays);
             if (status == DateStatus::Overdue || status == DateStatus::Today || status == DateStatus::Soon) {
                 auto* cell = table->item(row, 4);
@@ -146,7 +199,8 @@ void MainWindow::setupUI()
             if (id == focusId) selected = row;
         }
         empty->setVisible(table->rowCount() == 0);
-        empty->setText(search->text().trimmed().isEmpty() ? "暂无库存记录" : "没有匹配的食材");
+        empty->setText(filtered ? "没有匹配的食材，请调整筛选条件" : "暂无库存记录");
+        countLabel->setText(QString("显示 %1 / %2 批").arg(table->rowCount()).arg(fridge.size()));
         if (selected >= 0) table->selectRow(selected);
         selectionChanged();
         statusBar()->showMessage(QString("库存 %1 批  ·  当前显示 %2 批  ·  %3")
@@ -189,6 +243,20 @@ void MainWindow::setupUI()
     connect(remove, &QPushButton::clicked, this, [operate]{ operate(false); });
 
     auto refreshAll = [reload, selectedId] { reload(selectedId()); };
+    connect(category, &QComboBox::currentIndexChanged, this, refreshAll);
+    connect(tag, &QComboBox::currentIndexChanged, this, refreshAll);
+    connect(reset, &QPushButton::clicked, this, [category, tag, search, refreshAll] {
+        const QSignalBlocker a(category), b(tag), c(search);
+        category->setCurrentIndex(0);
+        tag->setCurrentIndex(0);
+        search->clear();
+        refreshAll();
+    });
+    connect(manageTags, &QAction::triggered, this, [this, refreshAll] {
+        TagManagerDialog dialog(manager_, this);
+        connect(&dialog, &TagManagerDialog::tagsChanged, this, refreshAll);
+        dialog.exec();
+    });
     connect(reminders, &ReminderCenterPage::inventoryChanged, this, refreshAll);
     connect(pages, &QTabWidget::currentChanged, this, refreshAll);
     connect(threshold, &QAction::triggered, this, refreshAll);
@@ -210,7 +278,7 @@ void MainWindow::setupUI()
         QTabWidget::pane, QTableWidget { background: white; border: 1px solid #dae6e3; }
         QTabBar::tab { padding: 12px 24px; border-bottom: 3px solid transparent; }
         QTabBar::tab:selected { color: #007565; border-bottom-color: #008675; background: white; }
-        QLineEdit, QPushButton { background: white; border: 1px solid #ceded9; border-radius: 5px; padding: 8px 14px; }
+        QComboBox, QLineEdit, QPushButton { background: white; border: 1px solid #ceded9; border-radius: 5px; padding: 8px 14px; }
         QLineEdit:focus { border-color: #008675; }
         QPushButton#addFood { background: #007565; color: white; }
         QPushButton:disabled, QMenu::item:disabled { color: #879693; }
